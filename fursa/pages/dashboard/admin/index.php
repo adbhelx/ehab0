@@ -1,12 +1,32 @@
+<?php
+session_start();
+require_once '../../../php/config.php';
+require_once '../../../php/includes/permissions.php';
+
+// التحقق من صلاحيات الأدمن
+if (!PermissionManager::isAdmin()) {
+    header('Location: ../../auth/login.php');
+    exit;
+}
+
+$db = Database::getInstance();
+$userId = PermissionManager::getCurrentUserId();
+
+// جلب معلومات الأدمن
+$stmt = $db->prepare("SELECT * FROM users WHERE id = ?");
+$stmt->bind_param('i', $userId);
+$stmt->execute();
+$admin = $stmt->get_result()->fetch_assoc();
+?>
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>لوحة الإدارة - فرصة</title>
+    <title>لوحة تحكم المدير - فرصة</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <link rel="stylesheet" href="../../css/theme.css">
-    <link rel="stylesheet" href="../../../css/navbar-footer.css">
+    <link rel="stylesheet" href="../../../css/theme.css">
+    <link rel="stylesheet" href="../../../css/dashboard.css">
     <style>
         * {
             margin: 0;
@@ -14,1361 +34,526 @@
             box-sizing: border-box;
         }
 
-        :root {
-            --primary: #667eea;
-            --secondary: #764ba2;
-            --accent: #f093fb;
-            --success: #10b981;
-            --warning: #f59e0b;
-            --danger: #ef4444;
-            --info: #3b82f6;
-            --dark: #1e293b;
-            --light: #f8fafc;
-            --border: #e2e8f0;
-        }
-
         body {
-            font-family: 'Segoe UI', 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-            background: linear-gradient(135deg, #f5f7ff 0%, #f0e6ff 50%, #ffe6f0 100%);
-            color: #2d3436;
-            overflow-x: hidden;
-            transition: background 0.3s ease;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+            min-height: 100vh;
         }
 
-        /* ==================== TOP NAVBAR ==================== */
-        .top-navbar {
-            background: transparent;
-            padding: 0;
-            margin: 0;
+        .admin-container {
             display: flex;
-            justify-content: space-between;
-            align-items: center;
-            position: relative;
-            z-index: 100;
+            min-height: 100vh;
         }
 
-        .navbar-left {
-            display: flex;
-            align-items: center;
-            gap: 20px;
-        }
-      
-        .navbar-right {
-            display: flex;
-            align-items: center;
-            margin-left: auto;
-            justify-content: right;
+        .sidebar {
+            width: 280px;
+            background: linear-gradient(180deg, #1e40af 0%, #1e3a8a 100%);
+            color: white;
+            padding: 20px;
+            position: fixed;
+            height: 100vh;
+            overflow-y: auto;
+            box-shadow: 4px 0 10px rgba(0,0,0,0.1);
         }
 
-        .navbar-menu {
-            display: flex;
-            gap: 5px;
+        .sidebar-header {
+            padding: 20px;
+            text-align: center;
+            border-bottom: 2px solid rgba(255,255,255,0.1);
+            margin-bottom: 30px;
+        }
+
+        .sidebar-header h2 {
+            font-size: 1.5rem;
+            margin-bottom: 5px;
+        }
+
+        .sidebar-header p {
+            font-size: 0.9rem;
+            opacity: 0.8;
+        }
+
+        .nav-menu {
             list-style: none;
         }
 
-        .navbar-menu-item {
-            position: relative;
-            padding: 21px;
-            
-
+        .nav-item {
+            margin-bottom: 5px;
         }
 
-        .user-menu-btn {
+        .nav-link {
             display: flex;
             align-items: center;
-            gap: 12px;
-            color: rgba(183, 102, 220, 0.95);
-            padding: 14px 20px;
-            border-radius: 50px;
-            cursor: pointer;
-            transition: all 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
-            background: linear-gradient(135deg, rgba(255, 255, 255, 0.15) 0%, rgba(255, 255, 255, 0.08) 100%);
-            border: 2px solid rgba(255, 255, 255, 0.25);
-            font-size: 0.95rem;
-            font-weight: 600;
-            backdrop-filter: blur(15px);
-            position: relative;
-            overflow: hidden;
-            box-shadow: 0 4px 20px rgba(102, 126, 234, 0.15);
-        }
-
-        .user-menu-btn::before {
-            content: '';
-            position: absolute;
-            top: 0;
-            left: -100%;
-            width: 100%;
-            height: 100%;
-            background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.3), transparent);
-            transition: left 0.6s ease;
-        }
-
-        .user-menu-btn:hover::before {
-            left: 100%;
-        }
-
-        .user-menu-btn:hover {
-            background: linear-gradient(135deg, rgba(255, 255, 255, 0.25) 0%, rgba(255, 255, 255, 0.15) 100%);
-            border-color: rgba(255, 255, 255, 0.4);
-            transform: translateY(-3px) scale(1.02);
-            box-shadow: 0 8px 30px rgba(102, 126, 234, 0.25);
+            padding: 12px 15px;
             color: white;
+            text-decoration: none;
+            border-radius: 8px;
+            transition: all 0.3s;
+            gap: 12px;
         }
 
-        .user-menu-btn i {
-            font-size: 1.2rem;
-            transition: transform 0.3s ease;
+        .nav-link:hover,
+        .nav-link.active {
+            background: rgba(255,255,255,0.15);
+            transform: translateX(-5px);
         }
 
-        .user-menu-btn:hover i {
-            transform: scale(1.1) rotate(5deg);
+        .nav-link i {
+            width: 20px;
         }
 
-        .user-menu-btn .fa-chevron-down {
-            font-size: 0.8rem;
-            margin-left: 8px;
-            transition: transform 0.3s ease;
+        .badge {
+            margin-right: auto;
+            background: #ef4444;
+            color: white;
+            padding: 2px 8px;
+            border-radius: 12px;
+            font-size: 0.75rem;
+            font-weight: bold;
         }
 
-        .user-menu-btn:hover .fa-chevron-down {
-            transform: rotate(180deg);
+        .main-content {
+            flex: 1;
+            margin-right: 280px;
+            padding: 30px;
         }
 
-        .dropdown-menu {
-            position: absolute;
-            top: calc(100% + 15px);
-            right: 0;
-            background: linear-gradient(135deg, rgba(255, 255, 255, 0.98) 0%, rgba(255, 255, 255, 0.95) 100%);
-            min-width: 300px;
-            border-radius: 24px;
-            box-shadow: 0 25px 80px rgba(0, 0, 0, 0.15), 0 0 0 1px rgba(255, 255, 255, 0.3);
-            margin-top: 8px;
-            display: none;
-            flex-direction: column;
-            z-index: 1001;
-            overflow: hidden;
-            backdrop-filter: blur(25px);
-            border: 1px solid rgba(255, 255, 255, 0.4);
-            animation: dropdownSlideIn 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
-        }
-
-        .dropdown-menu.show {
+        .header {
+            background: white;
+            padding: 20px 30px;
+            border-radius: 15px;
+            margin-bottom: 30px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.05);
             display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .header h1 {
+            color: #1e40af;
+            font-size: 1.8rem;
         }
 
         .user-info {
             display: flex;
             align-items: center;
-            gap: 16px;
-            padding: 24px 24px 16px;
-            border-bottom: 2px solid rgba(102, 126, 234, 0.1);
-            background: linear-gradient(135deg, rgba(102, 126, 234, 0.05) 0%, rgba(118, 75, 162, 0.03) 100%);
-        }
-
-        .user-avatar {
-            width: 50px;
-            height: 50px;
-            border-radius: 50%;
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-size: 1.5rem;
-            color: white;
-            box-shadow: 0 4px 15px rgba(102, 126, 234, 0.3);
-        }
-
-        .user-details {
-            flex: 1;
-            text-align: right;
-        }
-
-        .user-name {
-            font-weight: 700;
-            font-size: 1.1rem;
-            color: #2d3748;
-            margin-bottom: 4px;
-        }
-
-        .user-role {
-            font-size: 0.85rem;
-            color: #718096;
-            display: flex;
-            align-items: center;
-            gap: 6px;
-        }
-
-        .user-role i {
-            color: #667eea;
-        }
-
-        .dropdown-divider {
-            height: 1px;
-            background: linear-gradient(90deg, transparent, rgba(102, 126, 234, 0.2), transparent);
-            margin: 8px 0;
-        }
-
-        .dropdown-item {
-            padding: 18px 24px;
-            color: #4a5568;
-            cursor: pointer;
-            transition: all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
-            display: flex;
-            align-items: center;
-            gap: 16px;
-            border: none;
-            background: transparent;
-            width: 100%;
-            text-align: right;
-            font-size: 0.95rem;
-            font-weight: 500;
-            position: relative;
-            border-bottom: 1px solid rgba(102, 126, 234, 0.08);
-        }
-
-        .dropdown-item:last-child {
-            border-bottom: none;
-        }
-
-        .dropdown-item::before {
-            content: '';
-            position: absolute;
-            right: 0;
-            top: 0;
-            width: 0;
-            height: 100%;
-            background: linear-gradient(135deg, rgba(102, 126, 234, 0.1) 0%, rgba(118, 75, 162, 0.05) 100%);
-            transition: width 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
-            z-index: -1;
-        }
-
-        .dropdown-item:hover::before {
-            width: 100%;
-        }
-
-        .dropdown-item:hover {
-            background: transparent;
-            color: #667eea;
-            transform: translateX(-8px);
-            padding-left: 32px;
-        }
-
-        .dropdown-item.active {
-            background: linear-gradient(135deg, rgba(102, 126, 234, 0.12) 0%, rgba(118, 75, 162, 0.06) 100%);
-            color: #667eea;
-            font-weight: 600;
-        }
-
-        .dropdown-item i {
-            font-size: 1.1rem;
-            width: 20px;
-            text-align: center;
-            color: #667eea;
-            transition: transform 0.3s ease;
-        }
-
-        .dropdown-item:hover i {
-            transform: scale(1.2) rotate(5deg);
-        }
-
-        .dropdown-item:first-child {
-            border-radius: 24px 24px 0 0;
-            background: linear-gradient(135deg, rgba(102, 126, 234, 0.08) 0%, rgba(118, 75, 162, 0.04) 100%);
-            font-weight: 600;
-            color: #2d3748;
-        }
-
-        .logout-btn {
-            background: linear-gradient(135deg, rgba(239, 68, 68, 0.08) 0%, rgba(220, 38, 38, 0.04) 100%);
-            border-radius: 0 0 24px 24px;
-        }
-
-        .logout-btn:hover {
-            color: #e53e3e;
-            background: linear-gradient(135deg, rgba(239, 68, 68, 0.15) 0%, rgba(220, 38, 38, 0.08) 100%);
-        }
-
-        .logout-btn i {
-            color: #e53e3e;
-        }
-
-        @keyframes dropdownSlideIn {
-            from {
-                opacity: 0;
-                transform: translateY(-20px) scale(0.95);
-            }
-            to {
-                opacity: 1;
-                transform: translateY(0) scale(1);
-            }
-        }
-
-        /* ==================== TOP NAVBAR ==================== */
-        .top-navbar {
-            background: linear-gradient(135deg, rgba(255, 255, 255, 0.95) 0%, rgba(240, 147, 251, 0.05) 100%);
-            padding: 15px 30px;
-            border-radius: 20px;
-            margin-bottom: 30px;
-            box-shadow: 0 10px 40px rgba(102, 126, 234, 0.15);
-            border: 2px solid rgba(102, 126, 234, 0.1);
-            backdrop-filter: blur(10px);
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            position: sticky;
-            top: 20px;
-            z-index: 100;
-        }
-
-        .navbar-left {
-            display: flex;
-            align-items: center;
-            gap: 20px;
-        }
-
-        .navbar-right {
-            display: flex;
-            align-items: center;
-            margin-left: auto;
-            justify-content: right;
-        }
-
-        /* ==================== SIDEBAR (Hidden) ==================== */
-        .sidebar {
-            display: none;
-        }
-
-        .sidebar-header {
-            padding: 30px 20px;
-            text-align: center;
-            border-bottom: 2px solid rgba(255, 255, 255, 0.1);
-            flex-shrink: 0;
-        }
-
-        .sidebar-logo {
-            font-size: 1.8rem;
-            font-weight: 900;
-            margin-bottom: 20px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            gap: 8px;
-            animation: slideIn 0.6s ease;
-        }
-
-        .sidebar-logo i {
-            font-size: 2.2rem;
-            animation: float 3s ease-in-out infinite;
-        }
-
-        .user-widget {
-            background: rgba(255, 255, 255, 0.15);
-            padding: 20px;
-            border-radius: 16px;
-            text-align: center;
-            backdrop-filter: blur(10px);
-            border: 1px solid rgba(255, 255, 255, 0.2);
-            animation: fadeInUp 0.6s ease 0.1s backwards;
-        }
-
-        .user-avatar {
-            width: 70px;
-            height: 70px;
-            border-radius: 50%;
-            background: linear-gradient(135deg, rgba(255, 255, 255, 0.3) 0%, rgba(255, 255, 255, 0.1) 100%);
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-size: 2rem;
-            margin: 0 auto 12px;
-            border: 3px solid rgba(255, 255, 255, 0.3);
-            animation: pulse 2s ease-in-out infinite;
-        }
-
-        .user-name {
-            font-weight: 700;
-            font-size: 1.1rem;
-            margin-bottom: 4px;
-        }
-
-        .user-type {
-            font-size: 0.85rem;
-            opacity: 0.85;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            gap: 6px;
-        }
-
-        .sidebar-menu {
-            list-style: none;
-            flex: 1;
-            padding: 20px 0;
-            overflow-y: auto;
-            scrollbar-width: thin;
-            scrollbar-color: rgba(255, 255, 255, 0.2) transparent;
-        }
-
-        .sidebar-menu::-webkit-scrollbar {
-            width: 6px;
-        }
-
-        .sidebar-menu::-webkit-scrollbar-track {
-            background: transparent;
-        }
-
-        .sidebar-menu::-webkit-scrollbar-thumb {
-            background: rgba(255, 255, 255, 0.2);
-            border-radius: 3px;
-        }
-
-        .sidebar-menu li {
-            margin: 0;
-        }
-
-        .sidebar-link {
-            display: flex;
-            align-items: center;
-            gap: 12px;
-            padding: 14px 20px;
-            color: rgba(255, 255, 255, 0.7);
-            text-decoration: none;
-            cursor: pointer;
-            transition: all 0.3s ease;
-            border-left: 4px solid transparent;
-            position: relative;
-            margin: 4px 0;
-        }
-
-        .sidebar-link::before {
-            content: '';
-            position: absolute;
-            left: 0;
-            top: 50%;
-            transform: translateY(-50%);
-            width: 4px;
-            height: 0;
-            background: rgba(255, 255, 255, 0.5);
-            transition: height 0.3s ease;
-        }
-
-        .sidebar-link:hover {
-            background: rgba(255, 255, 255, 0.1);
-            color: white;
-            transform: translateX(-4px);
-        }
-
-        .sidebar-link:hover::before {
-            height: 20px;
-        }
-
-        .sidebar-link.active {
-            background: rgba(255, 255, 255, 0.2);
-            color: white;
-            border-left-color: #fff;
-        }
-
-        .sidebar-link.active::before {
-            height: 24px;
-            background: white;
-        }
-
-        .sidebar-link i {
-            font-size: 1.2rem;
-            width: 24px;
-            text-align: center;
-        }
-
-        .sidebar-footer {
-            padding: 15px 20px;
-            border-top: 1px solid rgba(255, 255, 255, 0.1);
-            margin-top: auto;
-            flex-shrink: 0;
-        }
-
-        .sidebar-footer .sidebar-link {
-            margin: 0;
-        }
-
-        /* ==================== MAIN CONTENT ==================== */
-        .main-content {
-            margin-left: 0;
-            padding: 30px;
-            flex: 1;
-            width: 100%;
-        }
-
-        /* ==================== HEADER ==================== */
-        .header {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            background: linear-gradient(135deg, rgba(255, 255, 255, 0.95) 0%, rgba(240, 147, 251, 0.05) 100%);
-            padding: 25px 30px;
-            border-radius: 20px;
-            margin-bottom: 30px;
-            box-shadow: 0 10px 40px rgba(102, 126, 234, 0.15);
-            border: 2px solid rgba(102, 126, 234, 0.1);
-            backdrop-filter: blur(10px);
-            animation: slideDown 0.6s ease;
-        }
-
-        body.dark-mode .header {
-            background: linear-gradient(135deg, rgba(30, 41, 59, 0.8) 0%, rgba(15, 23, 42, 0.8) 100%);
-            border-color: rgba(102, 126, 234, 0.2);
-        }
-
-        .header h1 {
-            font-size: 2rem;
-            font-weight: 900;
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 50%, #f093fb 100%);
-            -webkit-background-clip: text;
-            -webkit-text-fill-color: transparent;
-            background-clip: text;
-            margin: 0;
-        }
-
-        .header-right {
-            display: flex;
-            align-items: center;
             gap: 15px;
         }
 
-        .btn {
-            padding: 12px 24px;
-            border: none;
-            border-radius: 12px;
-            cursor: pointer;
-            font-size: 0.95rem;
-            font-weight: 600;
-            transition: all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+        .user-avatar {
+            width: 45px;
+            height: 45px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
             display: flex;
             align-items: center;
-            gap: 8px;
-            text-decoration: none;
-            position: relative;
-            overflow: hidden;
-        }
-
-        .btn::before {
-            content: '';
-            position: absolute;
-            top: 0;
-            left: -100%;
-            width: 100%;
-            height: 100%;
-            background: rgba(255, 255, 255, 0.2);
-            transition: left 0.5s ease;
-            z-index: -1;
-        }
-
-        .btn:hover::before {
-            left: 100%;
-        }
-
-        .btn-primary {
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            color: white;
-            box-shadow: 0 8px 20px rgba(102, 126, 234, 0.3);
-        }
-
-        .btn-primary:hover {
-            transform: translateY(-2px);
-            box-shadow: 0 12px 30px rgba(102, 126, 234, 0.4);
-        }
-
-        .btn-icon {
-            background: rgba(102, 126, 234, 0.1);
-            color: #667eea;
-            border: 2px solid #667eea;
-            width: 48px;
-            height: 48px;
-            padding: 0;
             justify-content: center;
-        }
-
-        .btn-icon:hover {
-            background: #667eea;
             color: white;
+            font-weight: bold;
+            font-size: 1.2rem;
         }
 
-        /* ==================== SIDEBAR TOGGLE ==================== */
-        .sidebar-toggle {
-            display: none;
-            margin-left: auto;
-        }
-
-        .sidebar-overlay {
-            display: none;
-            position: fixed;
-            top: 0;
-            left: 0;
-            width: 100%;
-            height: 100%;
-            background: rgba(0, 0, 0, 0.5);
-            z-index: 999;
-            opacity: 0;
-            transition: opacity 0.3s ease;
-        }
-
-        .sidebar-overlay.active {
-            opacity: 1;
-        }
-
-        /* ==================== STATS GRID ==================== */
         .stats-grid {
             display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
             gap: 20px;
             margin-bottom: 30px;
         }
 
         .stat-card {
-            background: linear-gradient(135deg, rgba(255, 255, 255, 0.95) 0%, rgba(255, 255, 255, 0.7) 100%);
-            padding: 30px;
-            border-radius: 20px;
-            box-shadow: 0 10px 30px rgba(102, 126, 234, 0.1);
-            border: 2px solid rgba(102, 126, 234, 0.1);
-            transition: all 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
-            position: relative;
-            overflow: hidden;
-            animation: fadeInUp 0.6s ease backwards;
-        }
-
-        .stat-card:nth-child(1) { animation-delay: 0.1s; }
-        .stat-card:nth-child(2) { animation-delay: 0.2s; }
-        .stat-card:nth-child(3) { animation-delay: 0.3s; }
-        .stat-card:nth-child(4) { animation-delay: 0.4s; }
-
-        body.dark-mode .stat-card {
-            background: linear-gradient(135deg, rgba(30, 41, 59, 0.9) 0%, rgba(15, 23, 42, 0.8) 100%);
-            border-color: rgba(102, 126, 234, 0.2);
-        }
-
-        .stat-card::before {
-            content: '';
-            position: absolute;
-            top: -50%;
-            right: -50%;
-            width: 200px;
-            height: 200px;
-            background: radial-gradient(circle, rgba(102, 126, 234, 0.1) 0%, transparent 70%);
-            animation: float 6s ease-in-out infinite;
+            background: white;
+            padding: 25px;
+            border-radius: 15px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.05);
+            transition: transform 0.3s, box-shadow 0.3s;
         }
 
         .stat-card:hover {
-            transform: translateY(-10px);
-            box-shadow: 0 20px 50px rgba(102, 126, 234, 0.2);
-            border-color: rgba(102, 126, 234, 0.3);
+            transform: translateY(-5px);
+            box-shadow: 0 8px 20px rgba(0,0,0,0.1);
         }
 
-        .stat-icon {
-            font-size: 2.5rem;
-            margin-bottom: 15px;
-            animation: iconBounce 2s ease-in-out infinite;
-        }
-
-        .stat-card:nth-child(1) .stat-icon { animation-delay: 0s; }
-        .stat-card:nth-child(2) .stat-icon { animation-delay: 0.3s; }
-        .stat-card:nth-child(3) .stat-icon { animation-delay: 0.6s; }
-        .stat-card:nth-child(4) .stat-icon { animation-delay: 0.9s; }
-
-        .stat-label {
-            color: #666;
-            font-size: 0.95rem;
-            font-weight: 600;
-            margin-bottom: 10px;
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
-        }
-
-        body.dark-mode .stat-label {
-            color: #94a3b8;
-        }
-
-        .stat-value {
-            font-size: 2.8rem;
-            font-weight: 900;
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 50%, #f093fb 100%);
-            -webkit-background-clip: text;
-            -webkit-text-fill-color: transparent;
-            background-clip: text;
-            margin-bottom: 8px;
-        }
-
-        .stat-change {
-            font-size: 0.85rem;
-            color: #10b981;
-            font-weight: 600;
-            display: flex;
-            align-items: center;
-            gap: 4px;
-        }
-
-        /* ==================== SECTIONS ==================== */
-        .section {
-            background: linear-gradient(135deg, rgba(255, 255, 255, 0.95) 0%, rgba(255, 255, 255, 0.7) 100%);
-            padding: 30px;
-            border-radius: 20px;
-            box-shadow: 0 10px 30px rgba(102, 126, 234, 0.1);
-            border: 2px solid rgba(102, 126, 234, 0.1);
-            margin-bottom: 25px;
-            animation: fadeInUp 0.6s ease 0.3s backwards;
-        }
-
-        body.dark-mode .section {
-            background: linear-gradient(135deg, rgba(30, 41, 59, 0.9) 0%, rgba(15, 23, 42, 0.8) 100%);
-            border-color: rgba(102, 126, 234, 0.2);
-        }
-
-        .section-header {
+        .stat-card-header {
             display: flex;
             justify-content: space-between;
             align-items: center;
-            margin-bottom: 25px;
-            padding-bottom: 15px;
-            border-bottom: 2px solid rgba(102, 126, 234, 0.1);
-            flex-wrap: wrap;
-            gap: 15px;
+            margin-bottom: 15px;
+        }
+
+        .stat-icon {
+            width: 50px;
+            height: 50px;
+            border-radius: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.5rem;
+        }
+
+        .stat-icon.blue {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+        }
+
+        .stat-icon.green {
+            background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+            color: white;
+        }
+
+        .stat-icon.orange {
+            background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+            color: white;
+        }
+
+        .stat-icon.red {
+            background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%);
+            color: white;
+        }
+
+        .stat-value {
+            font-size: 2rem;
+            font-weight: bold;
+            color: #1e40af;
+            margin-bottom: 5px;
+        }
+
+        .stat-label {
+            color: #6b7280;
+            font-size: 0.9rem;
+        }
+
+        .content-section {
+            background: white;
+            padding: 30px;
+            border-radius: 15px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.05);
+            margin-bottom: 30px;
         }
 
         .section-title {
-            font-size: 1.5rem;
-            font-weight: 900;
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 50%, #f093fb 100%);
-            -webkit-background-clip: text;
-            -webkit-text-fill-color: transparent;
-            background-clip: text;
-            margin: 0;
+            font-size: 1.4rem;
+            color: #1e40af;
+            margin-bottom: 20px;
+            padding-bottom: 15px;
+            border-bottom: 2px solid #e5e7eb;
+        }
+
+        .quick-actions {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+        }
+
+        .action-btn {
             display: flex;
             align-items: center;
             gap: 10px;
+            padding: 15px 20px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            text-decoration: none;
+            border-radius: 10px;
+            font-weight: 600;
+            transition: all 0.3s;
+            border: none;
+            cursor: pointer;
+            justify-content: center;
         }
 
-        .section-title i {
-            font-size: 1.8rem;
+        .action-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 20px rgba(102, 126, 234, 0.3);
         }
 
-        /* ==================== TABLE ==================== */
-        .table-wrapper {
-            overflow-x: auto;
-            border-radius: 16px;
-            -webkit-overflow-scrolling: touch;
-        }
-
-        table {
-            width: 100%;
-            border-collapse: collapse;
-            min-width: 500px;
-        }
-
-        table thead {
-            background: linear-gradient(135deg, rgba(102, 126, 234, 0.1) 0%, rgba(118, 75, 162, 0.05) 100%);
-        }
-
-        table th {
-            text-align: right;
-            padding: 16px;
-            font-weight: 700;
-            color: #667eea;
-            text-transform: uppercase;
-            font-size: 0.85rem;
-            letter-spacing: 0.5px;
-            border-bottom: 2px solid rgba(102, 126, 234, 0.2);
-        }
-
-        body.dark-mode table th {
-            color: #a5f3fc;
-            border-color: rgba(102, 126, 234, 0.3);
-        }
-
-        table td {
-            padding: 16px;
-            border-bottom: 1px solid rgba(102, 126, 234, 0.1);
-            transition: all 0.3s ease;
-        }
-
-        table tbody tr {
-            transition: all 0.3s ease;
-        }
-
-        table tbody tr:hover {
-            background: rgba(102, 126, 234, 0.05);
-            transform: scale(1.01);
-        }
-
-        body.dark-mode table tbody tr:hover {
-            background: rgba(102, 126, 234, 0.15);
-        }
-
-        table tbody tr:last-child td {
-            border-bottom: none;
-        }
-
-        .badge {
-            display: inline-block;
-            padding: 6px 14px;
-            border-radius: 20px;
-            font-size: 0.8rem;
-            font-weight: 700;
-            text-transform: uppercase;
-            letter-spacing: 0.3px;
-        }
-
-        .badge-success {
+        .action-btn.green {
             background: linear-gradient(135deg, #10b981 0%, #059669 100%);
-            color: white;
-            box-shadow: 0 4px 15px rgba(16, 185, 129, 0.2);
         }
 
-        .badge-warning {
+        .action-btn.orange {
             background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
-            color: white;
-            box-shadow: 0 4px 15px rgba(245, 158, 11, 0.2);
         }
 
-        .badge-danger {
+        .action-btn.red {
             background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%);
-            color: white;
-            box-shadow: 0 4px 15px rgba(239, 68, 68, 0.2);
         }
 
-        .badge-info {
-            background: linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%);
-            color: white;
-            box-shadow: 0 4px 15px rgba(59, 130, 246, 0.2);
-        }
-
-        /* ==================== ANIMATIONS ==================== */
-        @keyframes slideIn {
-            from { opacity: 0; transform: translateX(-30px); }
-            to { opacity: 1; transform: translateX(0); }
-        }
-
-        @keyframes slideDown {
-            from { opacity: 0; transform: translateY(-20px); }
-            to { opacity: 1; transform: translateY(0); }
-        }
-
-        @keyframes fadeInUp {
-            from { opacity: 0; transform: translateY(30px); }
-            to { opacity: 1; transform: translateY(0); }
-        }
-
-        @keyframes float {
-            0%, 100% { transform: translateY(0px) rotate(0deg); }
-            50% { transform: translateY(-15px) rotate(3deg); }
-        }
-
-        @keyframes pulse {
-            0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(255, 255, 255, 0.7); }
-            50% { transform: scale(1.05); box-shadow: 0 0 0 10px rgba(255, 255, 255, 0); }
-        }
-
-        @keyframes iconBounce {
-            0%, 100% { transform: translateY(0); }
-            50% { transform: translateY(-10px); }
-        }
-
-        /* ==================== TABS ==================== */
-        .tab-content {
-            animation: fadeInUp 0.4s ease;
-        }
-
-        /* ==================== HIDDEN SECTIONS ==================== */
-        #users-tab, #companies-tab, #jobs-tab, #logs-tab {
-            display: none;
-        }
-
-        /* ==================== RESPONSIVE ==================== */
-        @media (max-width: 1024px) {
-            .dashboard-container {
-                grid-template-columns: 1fr;
-            }
-
-            .sidebar {
-                width: 240px;
-            }
-
-            .main-content {
-                margin-left: 240px;
-                padding: 20px;
-            }
-
-            .header {
-                padding: 20px;
-            }
-
-            .header h1 {
-                font-size: 1.5rem;
-            }
-        }
-
-        @media (max-width: 1024px) {
-            .navbar-menu {
-                gap: 0;
-            }
-
-            .navbar-link span {
-                display: none;
-            }
-
-            .navbar-link {
-                padding: 10px;
-            }
+        .loading {
+            text-align: center;
+            padding: 40px;
+            color: #6b7280;
         }
 
         @media (max-width: 768px) {
-            .top-navbar {
-                flex-wrap: wrap;
-                padding: 10px 15px;
-            }
-
-            .navbar-left {
-                gap: 10px;
-                width: 100%;
-                order: 1;
-            }
-
-
-            
-            .navbar-right {
-                width: 100%;
-                order: 2;
-                justify-content: flex-start !important;
-                margin-top: 10px;
-            }
-
-            .navbar-right .btn {
-                flex: 1;
-                justify-content: center;
-            }
-
-            .dashboard-container {
-                flex-direction: column;
-            }
-
             .sidebar {
-                position: fixed;
-                left: -280px;
-                width: 280px;
-                height: 100vh;
-                z-index: 1001;
-                transition: left 0.3s ease;
-            }
-
-            .sidebar.active {
-                left: 0;
-            }
-
-            .sidebar-toggle {
-                display: flex !important;
-            }
-
-            .sidebar-overlay {
-                display: block;
-            }
-
-            .sidebar-overlay.active {
-                display: block;
+                width: 100%;
+                position: relative;
+                height: auto;
             }
 
             .main-content {
-                margin-left: 0;
-                padding: 15px;
-            }
-
-            .stats-grid {
-                grid-template-columns: 1fr 1fr;
-                gap: 15px;
+                margin-right: 0;
             }
 
             .header {
                 flex-direction: column;
                 gap: 15px;
-                padding: 20px;
-            }
-
-            .header-right {
-                width: 100%;
-                justify-content: space-between;
-            }
-
-            .header h1 {
-                font-size: 1.3rem;
-            }
-
-            .section {
-                padding: 20px;
-            }
-
-            .table-wrapper {
-                font-size: 0.9rem;
-            }
-
-            table th, table td {
-                padding: 12px 8px;
-            }
-        }
-
-        @media (max-width: 480px) {
-            .stats-grid {
-                grid-template-columns: 1fr;
-            }
-
-            .stat-value {
-                font-size: 2rem;
-            }
-
-            .header h1 {
-                font-size: 1.1rem;
-            }
-
-            .btn {
-                padding: 10px 16px;
-                font-size: 0.85rem;
-            }
-
-            table {
-                font-size: 0.85rem;
-            }
-
-            table th, table td {
-                padding: 10px 6px;
             }
         }
     </style>
 </head>
 <body>
-    <div id="navbar-container"></div>
-    
-    <div class="dashboard-container">
-        <!-- TOP NAVBAR -->
-        <nav class="top-navbar">
-            <div class="navbar-left">
-               
+    <div class="admin-container">
+        <aside class="sidebar">
+            <div class="sidebar-header">
+                <div style="font-size: 3rem; margin-bottom: 10px;">🔐</div>
+                <h2>لوحة تحكم المدير</h2>
+                <p><?php echo htmlspecialchars($admin['full_name']); ?></p>
             </div>
-            <div class="navbar-right">
-                <div class="navbar-menu-item">
-                    <button class="user-menu-btn" onclick="toggleUserMenu()">
-                        <i class="fas fa-user-shield"></i>
-                        <span>المسؤول</span>
-                        <i class="fas fa-chevron-down"></i>
-                    </button>
-                    <div class="dropdown-menu" id="userMenu">
-                        <div class="user-info">
-                            <div class="user-avatar">👨‍💼</div>
-                            <div class="user-details">
-                                <div class="user-name">أحمد أمين</div>
-                                <div class="user-role">
-                                    <i class="fas fa-shield-alt"></i>
-                                    <span>مسؤول النظام</span>
-                                </div>
-                            </div>
-                        </div>
-                        <div class="dropdown-divider"></div>
-                        <button class="dropdown-item" onclick="switchTab('overview')">
+
+            <nav>
+                <ul class="nav-menu">
+                    <li class="nav-item">
+                        <a href="index.php" class="nav-link active">
                             <i class="fas fa-home"></i>
-                            <span>نظرة عامة</span>
-                        </button>
-                        <button class="dropdown-item" onclick="switchTab('users')">
+                            <span>الرئيسية</span>
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a href="users.php" class="nav-link">
                             <i class="fas fa-users"></i>
-                            <span>المستخدمون</span>
-                        </button>
-                        <button class="dropdown-item" onclick="switchTab('companies')">
+                            <span>إدارة المستخدمين</span>
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a href="employers.php" class="nav-link">
                             <i class="fas fa-building"></i>
-                            <span>الشركات</span>
-                        </button>
-                        <button class="dropdown-item" onclick="switchTab('jobs')">
+                            <span>أصحاب العمل</span>
+                            <span class="badge" id="pending-employers-badge">0</span>
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a href="jobs.php" class="nav-link">
                             <i class="fas fa-briefcase"></i>
-                            <span>الوظائف</span>
-                        </button>
-                        <button class="dropdown-item" onclick="switchTab('logs')">
+                            <span>إدارة الوظائف</span>
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a href="applications.php" class="nav-link">
                             <i class="fas fa-file-alt"></i>
-                            <span>السجلات</span>
-                        </button>
-                      
-                        <div class="dropdown-divider"></div>
-                        <button class="dropdown-item logout-btn" onclick="logout()">
+                            <span>طلبات التوظيف</span>
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a href="reports.php" class="nav-link">
+                            <i class="fas fa-flag"></i>
+                            <span>البلاغات</span>
+                            <span class="badge" id="pending-reports-badge">0</span>
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a href="admins.php" class="nav-link">
+                            <i class="fas fa-user-shield"></i>
+                            <span>إدارة المديرين</span>
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a href="logs.php" class="nav-link">
+                            <i class="fas fa-history"></i>
+                            <span>سجلات النظام</span>
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a href="settings.php" class="nav-link">
+                            <i class="fas fa-cog"></i>
+                            <span>الإعدادات</span>
+                        </a>
+                    </li>
+                    <li class="nav-item" style="margin-top: 30px;">
+                        <a href="../../../php/logout.php" class="nav-link" style="background: rgba(239, 68, 68, 0.2);">
                             <i class="fas fa-sign-out-alt"></i>
                             <span>تسجيل الخروج</span>
-                        </button>
-                    </div>
-                </div>
-            </div>
-        </nav>
-
-           
-       
-        <!-- SIDEBAR OVERLAY -->
-        <div class="sidebar-overlay" onclick="toggleSidebarMobile()"></div>
-
-        <!-- MAIN CONTENT -->
-        <div class="main-content">
-            <!-- HEADER -->
-            <div class="header">
-                <button class="sidebar-toggle btn btn-icon" onclick="toggleSidebarMobile()" title="تبديل القائمة"><i class="fas fa-bars"></i></button>
-                <h1><i class="fas fa-gauge"></i> لوحة الإدارة</h1>
-                <div class="header-right">
-                    <a href="#" class="btn btn-primary">
-                        <i class="fas fa-cogs"></i> إعدادات
-                    </a>
-                    <button class="btn btn-icon" onclick="toggleTheme()" title="تبديل المظهر">
-                        <i class="fas fa-moon"></i>
-                    </button>
-                </div>
-            </div>
-
-            <!-- OVERVIEW TAB -->
-            <div id="overview-tab" class="tab-content">
-                <div class="stats-grid">
-                    <div class="stat-card">
-                        <div class="stat-icon">👥</div>
-                        <div class="stat-label">إجمالي المستخدمين</div>
-                        <div class="stat-value">1,234</div>
-                        <div class="stat-change">
-                            <i class="fas fa-arrow-up"></i>
-                            <span>+56 هذا الأسبوع</span>
-                        </div>
-                    </div>
-                    <div class="stat-card">
-                        <div class="stat-icon">🏢</div>
-                        <div class="stat-label">عدد الشركات</div>
-                        <div class="stat-value">89</div>
-                        <div class="stat-change">
-                            <i class="fas fa-arrow-up"></i>
-                            <span>+5 جديد</span>
-                        </div>
-                    </div>
-                    <div class="stat-card">
-                        <div class="stat-icon">💼</div>
-                        <div class="stat-label">الوظائف المنشورة</div>
-                        <div class="stat-value">456</div>
-                        <div class="stat-change">
-                            <i class="fas fa-arrow-up"></i>
-                            <span>+23 هذا الشهر</span>
-                        </div>
-                    </div>
-                    <div class="stat-card">
-                        <div class="stat-icon">📊</div>
-                        <div class="stat-label">معدل التفاعل</div>
-                        <div class="stat-value">78%</div>
-                        <div class="stat-change">
-                            <i class="fas fa-arrow-up"></i>
-                            <span>+8% عن السابق</span>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Recent Users Section -->
-                <div class="section">
-                    <div class="section-header">
-                        <h2 class="section-title">
-                            <i class="fas fa-history"></i>
-                            آخر المستخدمين المسجلين
-                        </h2>
-                        <a href="#" class="btn btn-primary" onclick="switchTab('users')">
-                            <i class="fas fa-eye"></i> عرض الكل
                         </a>
-                    </div>
-                    <div class="table-wrapper">
-                        <table>
-                            <thead>
-                                <tr>
-                                    <th>الاسم</th>
-                                    <th>البريد الإلكتروني</th>
-                                    <th>النوع</th>
-                                    <th>تاريخ التسجيل</th>
-                                    <th>الحالة</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                <tr>
-                                    <td><strong>محمد علي</strong></td>
-                                    <td>mohammad@example.com</td>
-                                    <td>باحث عن عمل</td>
-                                    <td>2025-11-25</td>
-                                    <td><span class="badge badge-success">نشط</span></td>
-                                </tr>
-                                <tr>
-                                    <td><strong>فاطمة محمود</strong></td>
-                                    <td>fatima@company.com</td>
-                                    <td>صاحب عمل</td>
-                                    <td>2025-11-24</td>
-                                    <td><span class="badge badge-success">نشط</span></td>
-                                </tr>
-                                <tr>
-                                    <td><strong>حسن يوسف</strong></td>
-                                    <td>hassan@example.com</td>
-                                    <td>باحث عن عمل</td>
-                                    <td>2025-11-23</td>
-                                    <td><span class="badge badge-info">معطل</span></td>
-                                </tr>
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
+                    </li>
+                </ul>
+            </nav>
+        </aside>
 
-                <!-- System Status Section -->
-                <div class="section">
-                    <div class="section-header">
-                        <h2 class="section-title">
-                            <i class="fas fa-heartbeat"></i>
-                            حالة النظام
-                        </h2>
+        <main class="main-content">
+            <div class="header">
+                <div>
+                    <h1>مرحباً، <?php echo htmlspecialchars($admin['full_name']); ?> 👋</h1>
+                    <p style="color: #6b7280; margin-top: 5px;">إليك ملخص نشاط المنصة اليوم</p>
+                </div>
+                <div class="user-info">
+                    <div class="user-avatar">
+                        <?php echo strtoupper(substr($admin['full_name'], 0, 1)); ?>
                     </div>
-                    <div class="table-wrapper">
-                        <table>
-                            <thead>
-                                <tr>
-                                    <th>الخدمة</th>
-                                    <th>الحالة</th>
-                                    <th>الأداء</th>
-                                    <th>آخر تحديث</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                <tr>
-                                    <td><strong>قاعدة البيانات</strong></td>
-                                    <td><span class="badge badge-success">يعمل</span></td>
-                                    <td>✓ ممتاز</td>
-                                    <td>2025-11-28</td>
-                                </tr>
-                                <tr>
-                                    <td><strong>خادم الويب</strong></td>
-                                    <td><span class="badge badge-success">يعمل</span></td>
-                                    <td>✓ سريع</td>
-                                    <td>2025-11-28</td>
-                                </tr>
-                                <tr>
-                                    <td><strong>البريد الإلكتروني</strong></td>
-                                    <td><span class="badge badge-success">يعمل</span></td>
-                                    <td>✓ عادي</td>
-                                    <td>2025-11-28</td>
-                                </tr>
-                            </tbody>
-                        </table>
+                    <div>
+                        <div style="font-weight: 600; color: #1e40af;"><?php echo htmlspecialchars($admin['username']); ?></div>
+                        <div style="font-size: 0.85rem; color: #6b7280;">مدير النظام</div>
                     </div>
                 </div>
             </div>
 
-            <!-- USERS TAB -->
-            <div id="users-tab" class="tab-content">
-                <div class="section">
-                    <h2 class="section-title">
+            <div class="stats-grid" id="stats-container">
+                <div class="loading">جاري تحميل الإحصائيات...</div>
+            </div>
+
+            <div class="content-section">
+                <h2 class="section-title">⚡ إجراءات سريعة</h2>
+                <div class="quick-actions">
+                    <a href="employers.php" class="action-btn orange">
+                        <i class="fas fa-check-circle"></i>
+                        <span>موافقة أصحاب العمل</span>
+                    </a>
+                    <a href="users.php" class="action-btn blue">
                         <i class="fas fa-users"></i>
-                        إدارة المستخدمين
-                    </h2>
-                    <p style="color: #999; margin-top: 20px; text-align: center;">قريباً سيتم إضافة المزيد من الميزات</p>
-                </div>
-            </div>
-
-            <!-- COMPANIES TAB -->
-            <div id="companies-tab" class="tab-content">
-                <div class="section">
-                    <h2 class="section-title">
-                        <i class="fas fa-building"></i>
-                        إدارة الشركات
-                    </h2>
-                    <p style="color: #999; margin-top: 20px; text-align: center;">قريباً سيتم إضافة المزيد من الميزات</p>
-                </div>
-            </div>
-
-            <!-- JOBS TAB -->
-            <div id="jobs-tab" class="tab-content">
-                <div class="section">
-                    <h2 class="section-title">
+                        <span>إدارة المستخدمين</span>
+                    </a>
+                    <a href="jobs.php" class="action-btn green">
                         <i class="fas fa-briefcase"></i>
-                        إدارة الوظائف
-                    </h2>
-                    <p style="color: #999; margin-top: 20px; text-align: center;">قريباً سيتم إضافة المزيد من الميزات</p>
+                        <span>إدارة الوظائف</span>
+                    </a>
+                    <a href="reports.php" class="action-btn red">
+                        <i class="fas fa-flag"></i>
+                        <span>مراجعة البلاغات</span>
+                    </a>
+                    <a href="admins.php" class="action-btn">
+                        <i class="fas fa-user-plus"></i>
+                        <span>إضافة مدير</span>
+                    </a>
+                    <a href="logs.php" class="action-btn">
+                        <i class="fas fa-history"></i>
+                        <span>السجلات</span>
+                    </a>
                 </div>
             </div>
-
-            <!-- LOGS TAB -->
-            <div id="logs-tab" class="tab-content">
-                <div class="section">
-                    <h2 class="section-title">
-                        <i class="fas fa-file-alt"></i>
-                        السجلات
-                    </h2>
-                    <p style="color: #999; margin-top: 20px; text-align: center;">قريباً سيتم إضافة المزيد من الميزات</p>
-                </div>
-            </div>
-        </div>
+        </main>
     </div>
 
-    <div id="footer-container"></div>
-
-    <script src="../../../js/dashboard.js"></script>
-    <script src="../../../js/navbar-footer-loader.js"></script>
     <script>
-        function toggleUserMenu() {
-            const userMenu = document.getElementById('userMenu');
-            const isVisible = userMenu.classList.contains('show');
+        async function loadStats() {
+            try {
+                const response = await fetch('../../../php/api/admin.php?action=dashboard_stats');
+                const result = await response.json();
 
-            // Close all dropdowns first
-            document.querySelectorAll('.dropdown-menu').forEach(menu => {
-                menu.classList.remove('show');
-            });
+                if (result.status === 'success') {
+                    const stats = result.data;
+                    
+                    document.getElementById('stats-container').innerHTML = `
+                        <div class="stat-card">
+                            <div class="stat-card-header">
+                                <div class="stat-icon blue">
+                                    <i class="fas fa-users"></i>
+                                </div>
+                            </div>
+                            <div class="stat-value">${stats.active_users || 0}</div>
+                            <div class="stat-label">مستخدم نشط</div>
+                        </div>
 
-            // Toggle the clicked menu
-            if (!isVisible) {
-                userMenu.classList.add('show');
+                        <div class="stat-card">
+                            <div class="stat-card-header">
+                                <div class="stat-icon green">
+                                    <i class="fas fa-briefcase"></i>
+                                </div>
+                            </div>
+                            <div class="stat-value">${stats.active_jobs || 0}</div>
+                            <div class="stat-label">وظيفة نشطة</div>
+                        </div>
+
+                        <div class="stat-card">
+                            <div class="stat-card-header">
+                                <div class="stat-icon orange">
+                                    <i class="fas fa-clock"></i>
+                                </div>
+                            </div>
+                            <div class="stat-value">${stats.pending_employers || 0}</div>
+                            <div class="stat-label">صاحب عمل معلق</div>
+                        </div>
+
+                        <div class="stat-card">
+                            <div class="stat-card-header">
+                                <div class="stat-icon red">
+                                    <i class="fas fa-flag"></i>
+                                </div>
+                            </div>
+                            <div class="stat-value">${stats.pending_reports || 0}</div>
+                            <div class="stat-label">بلاغ جديد</div>
+                        </div>
+
+                        <div class="stat-card">
+                            <div class="stat-card-header">
+                                <div class="stat-icon blue">
+                                    <i class="fas fa-user-tie"></i>
+                                </div>
+                            </div>
+                            <div class="stat-value">${stats.total_employers || 0}</div>
+                            <div class="stat-label">صاحب عمل</div>
+                        </div>
+
+                        <div class="stat-card">
+                            <div class="stat-card-header">
+                                <div class="stat-icon green">
+                                    <i class="fas fa-user-graduate"></i>
+                                </div>
+                            </div>
+                            <div class="stat-value">${stats.total_job_seekers || 0}</div>
+                            <div class="stat-label">باحث عن عمل</div>
+                        </div>
+
+                        <div class="stat-card">
+                            <div class="stat-card-header">
+                                <div class="stat-icon orange">
+                                    <i class="fas fa-file-alt"></i>
+                                </div>
+                            </div>
+                            <div class="stat-value">${stats.total_applications || 0}</div>
+                            <div class="stat-label">طلب توظيف</div>
+                        </div>
+
+                        <div class="stat-card">
+                            <div class="stat-card-header">
+                                <div class="stat-icon red">
+                                    <i class="fas fa-ban"></i>
+                                </div>
+                            </div>
+                            <div class="stat-value">${stats.banned_users || 0}</div>
+                            <div class="stat-label">مستخدم محظور</div>
+                        </div>
+                    `;
+
+                    // تحديث badges
+                    if (stats.pending_employers > 0) {
+                        document.getElementById('pending-employers-badge').textContent = stats.pending_employers;
+                    } else {
+                        document.getElementById('pending-employers-badge').style.display = 'none';
+                    }
+
+                    if (stats.pending_reports > 0) {
+                        document.getElementById('pending-reports-badge').textContent = stats.pending_reports;
+                    } else {
+                        document.getElementById('pending-reports-badge').style.display = 'none';
+                    }
+                } else {
+                    document.getElementById('stats-container').innerHTML = `
+                        <div style="grid-column: 1/-1; text-align: center; padding: 40px; color: #ef4444;">
+                            <i class="fas fa-exclamation-circle" style="font-size: 3rem; margin-bottom: 15px;"></i>
+                            <p>فشل تحميل الإحصائيات</p>
+                        </div>
+                    `;
+                }
+            } catch (error) {
+                console.error('Error loading stats:', error);
+                document.getElementById('stats-container').innerHTML = `
+                    <div style="grid-column: 1/-1; text-align: center; padding: 40px; color: #ef4444;">
+                        <i class="fas fa-exclamation-circle" style="font-size: 3rem; margin-bottom: 15px;"></i>
+                        <p>حدث خطأ في تحميل الإحصائيات</p>
+                    </div>
+                `;
             }
         }
 
-        // Close dropdown when clicking outside
-        document.addEventListener('click', (e) => {
-            const userMenu = document.getElementById('userMenu');
-            const userMenuBtn = document.querySelector('.user-menu-btn');
-
-            if (!userMenuBtn.contains(e.target) && !userMenu.contains(e.target)) {
-                userMenu.classList.remove('show');
-            }
-        });
-
-        // Close dropdown on escape key
-        document.addEventListener('keydown', (e) => {
-            if (e.key === 'Escape') {
-                document.querySelectorAll('.dropdown-menu').forEach(menu => {
-                    menu.classList.remove('show');
-                });
-            }
-        });
-
-        function updateNavbarActiveState(tabName) {
-            // Remove active class from navbar links
-            document.querySelectorAll('.navbar-link').forEach(link => {
-                link.classList.remove('active');
-            });
-            // Remove active class from dropdown items
-            document.querySelectorAll('.dropdown-item').forEach(item => {
-                item.classList.remove('active');
-            });
-
-            // Find and activate the corresponding navbar link or dropdown item
-            const activeLink = Array.from(document.querySelectorAll('.navbar-link')).find(link =>
-                link.getAttribute('onclick') && link.getAttribute('onclick').includes(tabName)
-            );
-            const activeDropdownItem = Array.from(document.querySelectorAll('.dropdown-item')).find(item =>
-                item.getAttribute('onclick') && item.getAttribute('onclick').includes(tabName)
-            );
-
-            if (activeLink) {
-                activeLink.classList.add('active');
-            }
-            if (activeDropdownItem) {
-                activeDropdownItem.classList.add('active');
-            }
-        }
-
-        // Theme persistence
-        if (localStorage.getItem('darkMode') === 'true') {
-            document.body.classList.add('dark-mode');
-        }
-
- 
+        loadStats();
     </script>
 </body>
 </html>

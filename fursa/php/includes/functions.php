@@ -44,12 +44,23 @@ class User {
                     $stmt = $this->db->prepare("INSERT INTO job_seekers (user_id) VALUES (?)");
                     $stmt->bind_param('i', $userId);
                     $stmt->execute();
+                    
+                    // تفعيل حساب الباحث عن عمل مباشرة بعد التحقق من البريد
+                    $message = 'تم التسجيل بنجاح، تحقق من بريدك الإلكتروني';
+                    
                 } elseif ($data['user_type'] === 'employer') {
                     $stmt = $this->db->prepare("
-                        INSERT INTO employers (user_id, company_name) VALUES (?, ?)
+                        INSERT INTO employers (user_id, company_name, verification_status) VALUES (?, ?, 'pending')
                     ");
                     $stmt->bind_param('is', $userId, $data['company_name']);
                     $stmt->execute();
+                    
+                    // وضع صاحب العمل في حالة انتظار الموافقة
+                    $stmt = $this->db->prepare("UPDATE users SET status = 'pending_verification' WHERE id = ?");
+                    $stmt->bind_param('i', $userId);
+                    $stmt->execute();
+                    
+                    $message = 'تم التسجيل بنجاح. حسابك قيد المراجعة من قبل الإدارة. سيتم إشعارك عند الموافقة.';
                 }
 
                 $stmt = $this->db->prepare("
@@ -60,7 +71,7 @@ class User {
 
                 $this->sendVerificationEmail($data['email'], $verificationToken);
 
-                return ['success' => true, 'message' => 'تم التسجيل بنجاح، تحقق من بريدك الإلكتروني'];
+                return ['success' => true, 'message' => $message ?? 'تم التسجيل بنجاح'];
             }
 
             return ['success' => false, 'message' => 'حدث خطأ أثناء التسجيل'];
